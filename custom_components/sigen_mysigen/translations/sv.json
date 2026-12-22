@@ -296,6 +296,13 @@
           "self_consumption": "Använd min egen solel först (egenförbrukning)"
         }
       },
+      "solar_priority": {
+        "name": "Prioritet för solel (mySigen)",
+        "state": {
+          "battery_first": "Batteri först",
+          "grid_first": "Elnät först"
+        }
+      },
       "operating_mode": {
         "name": "Driftläge (mySigen)",
         "state": {

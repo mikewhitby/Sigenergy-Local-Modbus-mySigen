@@ -174,6 +174,7 @@ async def async_get_config_entry_diagnostics(
     grid = coordinator.grid_connection
     result["settings"] = {
         "available_modes": sorted(coordinator.available_modes),
+        "solar_priority": coordinator.solar_priority,
         "operating_mode": coordinator.operating_mode,
         "battery_export": None if export is None else {
             "allowed": export.allowed, "allowed_in_effect": export.allowed_in_effect,

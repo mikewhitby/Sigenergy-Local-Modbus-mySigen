@@ -296,6 +296,13 @@
           "self_consumption": "Eerst mijn eigen zonnestroom gebruiken (eigen verbruik)"
         }
       },
+      "solar_priority": {
+        "name": "Prioriteit voor zonnestroom (mySigen)",
+        "state": {
+          "battery_first": "Eerst de batterij",
+          "grid_first": "Eerst het net"
+        }
+      },
       "operating_mode": {
         "name": "Bedrijfsmodus (mySigen)",
         "state": {

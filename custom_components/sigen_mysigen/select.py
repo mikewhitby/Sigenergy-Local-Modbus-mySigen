@@ -7,12 +7,13 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import AI_STRATEGIES, CONTROL_MODES, DC_CHARGE_MODES, OPERATING_MODES
+from .api import AI_STRATEGIES, CONTROL_MODES, DC_CHARGE_MODES, OPERATING_MODES, SOLAR_PRIORITIES
 from .commands import async_run_setting
 from .const import CONF_OVERRIDE_MODE, CONF_PLANT_ENTRY_ID
 from .control import (
     async_set_ai_strategy,
     async_set_dc_charge_mode,
+    async_set_solar_priority,
     async_set_operating_mode,
 )
 from .link import remote_ems_state
@@ -29,6 +30,7 @@ async def async_setup_entry(
     entities: list[SelectEntity] = [
         OverrideToStart(coordinator, "battery_override_to_start"),
         OperatingMode(coordinator, "operating_mode"),
+        SolarPriority(coordinator, "solar_priority"),
         AiStrategy(coordinator, "ai_strategy"),
     ]
     if coordinator.has_dc_charger:
@@ -95,6 +97,32 @@ class OperatingMode(MySigenEntity, SelectEntity):
                 self.coordinator,
                 mode=option,
                 remote_ems=lambda: remote_ems_state(self.hass, plant_entry_id),
+            ),
+        )
+
+
+class SolarPriority(MySigenEntity, SelectEntity):
+    """Where surplus solar goes after the home. Only for supported custom profiles."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_options = list(SOLAR_PRIORITIES)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.current_option is not None
+
+    @property
+    def current_option(self) -> str | None:
+        return self.coordinator.solar_priority
+
+    async def async_select_option(self, option: str) -> None:
+        plant = self.coordinator.config_entry.data[CONF_PLANT_ENTRY_ID]
+        await async_run_setting(
+            self.coordinator,
+            async_set_solar_priority(
+                self.coordinator,
+                option=option,
+                remote_ems=lambda: remote_ems_state(self.hass, plant),
             ),
         )
 
