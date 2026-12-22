@@ -316,6 +316,13 @@
           "self_consumption": "Zuerst meinen eigenen Solarstrom nutzen (Eigenverbrauch)"
         }
       },
+      "solar_priority": {
+        "name": "Solarstrompriorität (mySigen)",
+        "state": {
+          "battery_first": "Batterie zuerst",
+          "grid_first": "Netz zuerst"
+        }
+      },
       "operating_mode": {
         "name": "Betriebsmodus (mySigen)",
         "state": {

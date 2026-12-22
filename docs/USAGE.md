@@ -131,6 +131,7 @@ Unlike overrides, these **stay until you change them back**. Need **Allow batter
 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
+| ☀️ | Solar priority | Dropdown | Battery first or Grid first after Basic Load. Only for active custom profiles with one battery destination and no additional destinations. Disabled by default. |
 | 🧠 | Operating mode | Dropdown | Sigen AI, self-consumption, time of use or full feed-in, as far as your plant offers them. While the plant runs in a mode you can't choose here, such as Remote EMS or a custom profile, that mode is shown; the `mode_code` attribute has mySigen's number for it. Refused while Remote EMS is on. |
 | ↗️ | Allow battery export to grid | Switch | On: the battery may export to the grid. Off: only solar is exported. The `in_effect` attribute shows what applies, as an installer setting can override it. |
 | 📉 | Peak shaving | Switch | The battery helps keep grid power under the limit. Needs a time slot in the schedule. |
@@ -262,3 +263,17 @@ Reporting a problem? Download the diagnostics from the connection's menu first; 
 🏠 [README](../README.md) · 🗺️ [Roadmap](PLAN.md) · 🧪 [Join the test](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38) · 🐛 [Report a problem](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/issues)
 
 </div>
+
+### Solar priority (experimental)
+
+Use this only with a custom profile where the app offers Basic Load first,
+then Battery and Grid in either order. This setting does not switch modes
+or allow the battery to export. The integration reads the active profile
+before each change. It sends one profile update and checks the result
+against the expected profile, including schedules and limits.
+
+The cloud endpoint replaces the profile. Do not edit it elsewhere during
+a change. The cloud has no known atomic check for concurrent edits. If the
+result is uncertain, check the profile in the app before doing anything
+else. There is no automatic retry or rollback. The write format has been
+tested with simulated responses only.

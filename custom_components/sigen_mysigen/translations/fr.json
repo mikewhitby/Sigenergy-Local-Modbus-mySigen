@@ -316,6 +316,13 @@
           "self_consumption": "Utiliser d'abord ma propre énergie solaire (autoconsommation)"
         }
       },
+      "solar_priority": {
+        "name": "Priorité solaire (mySigen)",
+        "state": {
+          "battery_first": "Batterie en premier",
+          "grid_first": "Réseau en premier"
+        }
+      },
       "operating_mode": {
         "name": "Mode de fonctionnement (mySigen)",
         "state": {

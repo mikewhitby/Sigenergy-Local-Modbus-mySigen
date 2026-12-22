@@ -29,6 +29,7 @@ from .api import (
     GridConnection,
     PeakShaving,
     CONTROL_MODES,
+    OPERATING_MODE_NAMES,
     MAX_OVERRIDE_MINUTES,
     MAX_POWER_LIMIT_KW,
     MIN_OVERRIDE_MINUTES,
@@ -142,6 +143,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.last_command: dict[str, str] | None = None
         # Settings that stay until changed (step C); None when not read.
         self.available_modes: frozenset[int] = frozenset()
+        self.solar_priority: str | None = None
         self.operating_mode: int | None = None
         self.battery_export: BatteryExport | None = None
         self.peak_shaving: PeakShaving | None = None
@@ -278,6 +280,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     def publish_operating_mode(self, code: int) -> None:
         self.operating_mode = code
+        self.async_update_listeners()
+
+    def publish_solar_priority(self, priority: str | None) -> None:
+        self.solar_priority = priority
         self.async_update_listeners()
 
     def publish_battery_export(self, export: BatteryExport) -> None:
@@ -557,6 +563,12 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 setattr(self, name, await read())
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 _LOGGER.debug("mySigen %s read failed: %s", name, err)
+        self.solar_priority = None
+        if self.operating_mode == OPERATING_MODE_NAMES["custom_profile"]:
+            try:
+                self.solar_priority = await self.session.async_solar_priority()
+            except (MySigenConnectionError, MySigenPermissionError) as err:
+                _LOGGER.debug("mySigen solar priority read failed: %s", err)
         if self.allow_grid_disconnect:
             await self._async_read_grid_locked()
 

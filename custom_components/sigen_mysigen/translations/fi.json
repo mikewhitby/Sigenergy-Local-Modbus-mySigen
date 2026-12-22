@@ -316,6 +316,13 @@
           "self_consumption": "Käytä ensin omaa aurinkosähköä (omakäyttö)"
         }
       },
+      "solar_priority": {
+        "name": "Aurinkosähkön prioriteetti (mySigen)",
+        "state": {
+          "battery_first": "Akku ensin",
+          "grid_first": "Sähköverkko ensin"
+        }
+      },
       "operating_mode": {
         "name": "Toimintatila (mySigen)",
         "state": {

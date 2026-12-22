@@ -38,6 +38,9 @@ from .api import (
     MySigenError,
     MySigenRateLimitError,
     MySigenUnknownOutcome,
+    SOLAR_PRIORITIES,
+    solar_priority,
+    with_solar_priority,
     OverrideStatus,
 )
 
@@ -383,6 +386,47 @@ async def async_set_operating_mode(
         send=lambda _current: coordinator.session.async_set_operating_mode(code),
         expected=lambda current: current == code,
         publish=coordinator.publish_operating_mode,
+        sleep=sleep,
+        before=before,
+    )
+
+
+async def async_set_solar_priority(
+    coordinator: Any,
+    *,
+    option: str,
+    remote_ems: Callable[[], str | None],
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Read under the command lock and verify the entire profile after the write."""
+    if option not in SOLAR_PRIORITIES:
+        raise CommandRefused("Unknown solar priority. Nothing was sent.")
+    wanted = None
+
+    def before(current: dict[str, Any]) -> None:
+        nonlocal wanted
+        if remote_ems() != REMOTE_EMS_OFF:
+            raise CommandRefused("Could not confirm Remote EMS is off. Nothing was sent.")
+        wanted = with_solar_priority(current, option)
+
+    def expected(profile: dict[str, Any]) -> bool:
+        if wanted is None:
+            return solar_priority(profile) == option
+        if any(profile.get(k) != v for k, v in wanted.items() if k != "pvPriority"):
+            coordinator.publish_solar_priority(solar_priority(profile))
+            coordinator.read_settings_soon()
+            raise CommandNotConfirmed(
+                "Other energy profile settings changed. Check mySigen before continuing."
+            )
+        return profile == wanted
+
+    return await _change_setting(
+        coordinator,
+        "solar_priority",
+        read=coordinator.session.async_solar_profile,
+        send=lambda current: coordinator.session.async_set_solar_priority(current, option),
+        expected=expected,
+        publish=lambda profile: coordinator.publish_solar_priority(solar_priority(profile)),
         sleep=sleep,
         before=before,
     )

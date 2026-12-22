@@ -88,6 +88,8 @@ _MODULE_PACK_PATH = "device/device/pack/queryPackMergeInfo"
 _PACKAGE_HEADER = {"sg-pkg": "sigen_mysigen"}
 _GATEWAY_PATH = "device/gateway/{station_id}"
 _OVERRIDE_WRITE_PATH = "device/energy-profile/instant/manunal"
+_PROFILE_PATH = "device/energy-profile/setting"
+SOLAR_PRIORITIES = ("battery_first", "grid_first")
 _MODES_PATH = "device/energy-profile/mode/all/{station_id}"
 _MODE_PATH = "device/energy-profile/mode/current/{station_id}"
 _MODE_WRITE_PATH = "device/energy-profile/mode"
@@ -366,6 +368,60 @@ def parse_available_modes(data: Any) -> frozenset[int]:
         code for row in rows
         if isinstance(row, dict) and (code := _int_or_none(row.get("value"))) is not None
     )
+
+
+# The profile write replaces a document. Refuse partial reads and unfamiliar
+# schemas rather than forwarding unknown settings or clearing missing ones.
+_PROFILE_FIELDS = frozenset("""
+    profileId name note batteryGlobalActive batteryAutomationGroupVOList
+    gridGlobalActive gridAutomationGroupVOList activeStatus pvPriority
+    batteryDischargePriority exportLimitation importLimitation maxExportLimitation
+    maxImportLimitation powerLimit chargeSOC dischargeSOC backupSOC
+    batteryMaxChargingPower batteryMaxDischargingPower peakShavingVO
+    packPreheatingInfoVO isIndustry
+""".split())
+
+
+def solar_priority(profile: Any) -> str | None:
+    """Recognise only Basic Load followed by a single battery and the grid."""
+    if not isinstance(profile, dict) or profile.keys() != _PROFILE_FIELDS:
+        return None
+    if (profile["isIndustry"] is not False or profile["activeStatus"] != 1
+            or type(profile["profileId"]) is not int or profile["profileId"] <= 0
+            or any(value is None for value in profile.values())
+            or not all(isinstance(profile[key], list) for key in (
+                "batteryAutomationGroupVOList", "gridAutomationGroupVOList", "batteryDischargePriority"
+            ))
+            or not all(isinstance(profile[key], dict) for key in ("peakShavingVO", "packPreheatingInfoVO"))):
+        return None
+    rows = profile["pvPriority"]
+    if not isinstance(rows, list) or len(rows) != 3:
+        return None
+    ranks = {}
+    for row in rows:
+        if (not isinstance(row, dict) or type(row.get("loadsType")) is not int
+                or type(row.get("priority")) is not int
+                or row.get("isGroup") is not False or row.get("priorityGroupList") != []
+                or row.get("smartLoadsPath") is not None):
+            return None
+        kind = row["loadsType"]
+        if row.get("sgDeviceType") != (4 if kind == 1 else None):
+            return None
+        ranks[kind] = row["priority"]
+    if ranks == {4: 5, 1: 2, 3: 1}:
+        return "battery_first"
+    if ranks == {4: 5, 3: 2, 1: 1}:
+        return "grid_first"
+    return None
+
+
+def with_solar_priority(profile: dict[str, Any], option: str) -> dict[str, Any]:
+    """Build the expected read-back without mutating the freshly read profile."""
+    if option not in SOLAR_PRIORITIES or solar_priority(profile) is None:
+        raise ValueError("Unsupported solar priority or energy profile")
+    ranks = {4: 5, 1: 2, 3: 1} if option == "battery_first" else {4: 5, 3: 2, 1: 1}
+    rows = [dict(row, priority=ranks[row["loadsType"]]) for row in profile["pvPriority"]]
+    return {**profile, "pvPriority": sorted(rows, key=lambda row: -row["priority"])}
 
 
 def parse_operating_mode(data: Any) -> int | None:
@@ -1825,6 +1881,30 @@ class MySigenSession:
         return parse_peak_shaving(
             await self._async_station_get("peak shaving", _PEAK_PATH)
         )
+
+    async def async_solar_profile(self) -> dict[str, Any] | None:
+        """Only use the active custom profile. Never retain it on the coordinator."""
+        mode = await self._async_station_get("operating mode", _MODE_PATH)
+        if parse_operating_mode(mode) != OPERATING_MODE_NAMES["custom_profile"]:
+            return None
+        profile = await self._async_station_get("energy profile", _PROFILE_PATH + "/{station_id}")
+        if solar_priority(profile) is None or str(mode.get("currentProfileId")) != str(profile["profileId"]):
+            return None
+        return profile
+
+    async def async_solar_priority(self) -> str | None:
+        return solar_priority(await self.async_solar_profile())
+
+    async def async_set_solar_priority(self, profile: dict[str, Any], option: str) -> None:
+        """Send only the two movable priority rows. Leave Basic Load alone."""
+        body = with_solar_priority(profile, option)
+        body.pop("isIndustry")
+        body["stationId"] = await self._async_station_number()
+        body["pvPriority"] = [
+            {key: row.get(key) for key in ("loadsType", "sgDeviceType", "smartLoadsPath", "priority")}
+            for row in body["pvPriority"] if row["loadsType"] != 4
+        ]
+        await self._async_put("set solar priority", _PROFILE_PATH, body)
 
     async def async_set_operating_mode(self, code: int) -> None:
         """Choose the operating mode. Sent once."""
